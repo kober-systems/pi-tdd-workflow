@@ -12,6 +12,8 @@ export type {
   SupervisionMode,
   WorkflowTestSummary,
 } from "./types";
+export { reduceTranscript } from "./transcript-reducer";
+export type { TranscriptMessage } from "./transcript-reducer";
 
 export default function (pi: ExtensionAPI) {
   const controller = new WorkflowController(pi, {

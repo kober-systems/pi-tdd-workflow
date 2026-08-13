@@ -13,6 +13,7 @@ import { formatCommandOutput, formatFullCommandOutput } from "../output";
 import { loadProjectTestSettings } from "../project-settings";
 import { createFakeContext, createFakePi, documentedWorkflowSettings, execResult, lastStatusValue } from "./fake-utils";
 import { runIndexRegistrationTests } from "./index-registration-tests";
+import { runTranscriptReducerTests } from "./transcript-reducer-tests";
 import { runWorkflowControllerTests } from "./workflow-controller-tests";
 import { runWorkflowRendererTests } from "./workflow-renderer-tests";
 
@@ -304,6 +305,7 @@ export async function runSelfTests(cwd: string): Promise<string> {
 
   await runWorkflowControllerTests(expectEqual);
   await runIndexRegistrationTests(expectEqual);
+  runTranscriptReducerTests(expectEqual);
   await runWorkflowRendererTests(expectEqual);
 
   const projectTestSettings = await loadProjectTestSettings(cwd);
