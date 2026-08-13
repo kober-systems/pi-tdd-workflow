@@ -6,16 +6,18 @@ export function controllerDeps({
   settings,
   onRunChecks,
   selfTestResult = "self-tests passed",
+  feedback = workflowFeedback(),
 }: {
   settings: ProjectTestSettings | undefined;
   onRunChecks?: () => void;
   selfTestResult?: string;
+  feedback?: WorkflowCheckFeedback;
 }): WorkflowControllerDependencies {
   return {
     loadProjectTestSettings: async () => settings,
     runWorkflowChecks: async () => {
       onRunChecks?.();
-      return workflowFeedback();
+      return feedback;
     },
     runSelfTests: async () => selfTestResult,
     writeStderr: (_text: string) => undefined,

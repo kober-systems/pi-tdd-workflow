@@ -9,6 +9,7 @@ export async function runIndexRegistrationTests(expectEqual: ExpectEqual): Promi
   registerTddWorkflowHelper(fakePi.pi as never);
 
   expectEqual("index registers the workflow checks message renderer", fakePi.messageRenderers.has("tdd-workflow-checks"), true);
+  expectEqual("index registers the provider request reducer", fakePi.eventHandlers.has("before_provider_request"), true);
   expectEqual("index registers the session start handler", fakePi.eventHandlers.has("session_start"), true);
   expectEqual("index registers the tool call handler", fakePi.eventHandlers.has("tool_call"), true);
   expectEqual("index registers the tool result handler", fakePi.eventHandlers.has("tool_result"), true);

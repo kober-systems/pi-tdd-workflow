@@ -9,6 +9,7 @@ export async function runWorkflowControllerToolTests(expectEqual: ExpectEqual): 
   await testToolCallIgnoresNonGuardedCases(expectEqual);
   await testGuardedMutationConfirmationDenialBlocks(expectEqual);
   await testSuccessfulMutationAppendsWorkflowFeedback(expectEqual);
+  await testSuccessfulMutationEmitsCheckpointMessage(expectEqual);
   await testToolResultIgnoresCasesThatShouldNotRunChecks(expectEqual);
 }
 
@@ -68,6 +69,26 @@ async function testSuccessfulMutationAppendsWorkflowFeedback(expectEqual: Expect
   expectEqual("successful mutation appends workflow feedback to tool content", result?.content.at(-1)?.text, "llm feedback");
   expectEqual("successful mutation stores workflow feedback in details", result?.details.tddWorkflowChecks, "llm feedback");
   expectEqual("successful mutation notifies UI with full feedback", ctx.notifications.at(-1)?.message, "user feedback");
+}
+
+async function testSuccessfulMutationEmitsCheckpointMessage(expectEqual: ExpectEqual): Promise<void> {
+  const fakePi = createFakeExtensionPi({ activeTools: ["edit", "bash", "write"] });
+  const ctx = createFakeContext("/repo");
+  const checkpointFeedback = {
+    summaryFeedback: "summary feedback",
+    llmFeedback: "### ✅ jj new\nDescription: Tests: 1 passed, 0 failed, 0 skipped",
+    userFeedback: "### ✅ jj new\nDescription: Tests: 1 passed, 0 failed, 0 skipped",
+  };
+  const controller = new WorkflowController(fakePi.pi as never, controllerDeps({ settings: documentedWorkflowSettings(), feedback: checkpointFeedback }));
+
+  await controller.handleWorkflowCommand("on", ctx as never);
+  await controller.handleToolResult(
+    { toolName: "edit", isError: false, content: [{ type: "text", text: "edit completed" }], details: { original: true } },
+    ctx as never,
+  );
+
+  expectEqual("successful mutation emits a checkpoint marker", fakePi.sentMessages.some((message) => message.message.customType === "tdd-workflow-checkpoint"), true);
+  expectEqual("checkpoint marker stays hidden", fakePi.sentMessages.at(-1)?.message.display, false);
 }
 
 async function testToolResultIgnoresCasesThatShouldNotRunChecks(expectEqual: ExpectEqual): Promise<void> {

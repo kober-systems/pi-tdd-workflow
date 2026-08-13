@@ -122,6 +122,7 @@ export class WorkflowController {
       content: feedback.llmFeedback,
       display: false,
     });
+    this.emitWorkflowCheckpointIfPresent(feedback);
   }
 
   async handleHelperTestCommand(_args: string, ctx: ExtensionContext): Promise<void> {
@@ -196,6 +197,7 @@ export class WorkflowController {
     if (ctx.hasUI) {
       ctx.ui.notify(feedback.userFeedback, "info");
     }
+    this.emitWorkflowCheckpointIfPresent(feedback);
 
     return {
       content: [
@@ -228,6 +230,19 @@ export class WorkflowController {
       this.pi.setActiveTools(this.activeToolsBeforeWorkflow);
       this.activeToolsBeforeWorkflow = undefined;
     }
+  }
+
+  private emitWorkflowCheckpointIfPresent(feedback: WorkflowCheckFeedback): void {
+    if (!feedback.userFeedback.includes("### ✅ jj new") && !feedback.llmFeedback.includes("### ✅ jj new")) {
+      return;
+    }
+
+    this.pi.sendMessage({
+      customType: "tdd-workflow-checkpoint",
+      content: "Checkpoint: tests passed and a new jj version was created.",
+      display: false,
+      details: { tddWorkflowCheckpoint: true },
+    });
   }
 
   private isUnsupervisedMode(ctx: ExtensionContext): boolean {

@@ -4,6 +4,7 @@ import { createReadToolOverride } from "./read-tool";
 import { loadProjectTestSettings } from "./project-settings";
 import { runSelfTests } from "./tests/self-tests";
 import { WorkflowController } from "./workflow-controller";
+import { reduceProviderRequestPayload } from "./transcript-reducer";
 import { renderWorkflowChecksMessage } from "./workflow-renderer";
 export type {
   CheckCommand,
@@ -12,8 +13,8 @@ export type {
   SupervisionMode,
   WorkflowTestSummary,
 } from "./types";
-export { reduceTranscript } from "./transcript-reducer";
-export type { TranscriptMessage } from "./transcript-reducer";
+export { reduceProviderRequestPayload, reduceTranscript } from "./transcript-reducer";
+export type { ProviderRequestPayload, TranscriptMessage } from "./transcript-reducer";
 
 export default function (pi: ExtensionAPI) {
   const controller = new WorkflowController(pi, {
@@ -31,6 +32,7 @@ export default function (pi: ExtensionAPI) {
     pi.registerTool(createReadToolOverride());
   }
 
+  pi.on("before_provider_request", (event) => reduceProviderRequestPayload(event.payload));
   pi.on("session_start", (event, ctx) => controller.onSessionStart(event, ctx));
   pi.on("tool_call", (event, ctx) => controller.handleToolCall(event, ctx));
   pi.on("tool_result", (event, ctx) => controller.handleToolResult(event, ctx));

@@ -11,6 +11,7 @@ detection rules.
 The helper can:
 
 - run project-defined checks in order after successful `edit`/`write` tool calls, stopping at the first failing check,
+- reduce its own workflow-check transcript noise before provider requests so old test runs drop out after the latest success checkpoint,
 - block or confirm guarded edits outside the project or inside top-level `test/` / `tests/` folders,
 - reject restricted `edit`/`write` calls when pi is running without an interactive supervisor,
 - create a new `jj` change after successful test feedback.
