@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { runWorkflowChecks } from "./checks";
+import { createReadToolOverride } from "./read-tool";
 import { loadProjectTestSettings } from "./project-settings";
 import { runSelfTests } from "./tests/self-tests";
 import { WorkflowController } from "./workflow-controller";
@@ -23,6 +24,10 @@ export default function (pi: ExtensionAPI) {
   pi.registerMessageRenderer("tdd-workflow-checks", (message, options) =>
     renderWorkflowChecksMessage(message, options.expanded),
   );
+
+  if (typeof pi.registerTool === "function") {
+    pi.registerTool(createReadToolOverride());
+  }
 
   pi.on("session_start", (event, ctx) => controller.onSessionStart(event, ctx));
   pi.on("tool_call", (event, ctx) => controller.handleToolCall(event, ctx));

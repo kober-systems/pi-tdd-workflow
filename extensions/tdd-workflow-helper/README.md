@@ -34,6 +34,7 @@ Install or copy the whole directory, not only `index.ts`:
 ```text
 tdd-workflow-helper/
   index.ts
+  read-tool.ts
   checks.ts
   commands.ts
   jj.ts

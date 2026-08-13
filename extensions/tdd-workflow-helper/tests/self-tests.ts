@@ -7,6 +7,7 @@ import {
   parseWorkflowToolCommand,
 } from "../commands";
 import { createJjChangeIfNeeded } from "../jj";
+import { createReadToolOverride, formatDirectoryReadOutput } from "../read-tool";
 import { guardedMutationRejectionMessage, mutationGuardReason, resolveMutationTargetPath } from "../mutation-guard";
 import { formatCommandOutput, formatFullCommandOutput } from "../output";
 import { loadProjectTestSettings } from "../project-settings";
@@ -34,6 +35,71 @@ export async function runSelfTests(cwd: string): Promise<string> {
   expectEqual("tool policy rejects incomplete mutation", parseWorkflowToolCommand("disable"), undefined);
   expectEqual("tool policy rejects ambiguous mutation", parseWorkflowToolCommand("disable bash edit"), undefined);
   expectEqual("tool policy formats empty list", formatDisabledWorkflowTools(new Set()), "none");
+  expectEqual(
+    "directory read formatter adds a directory comment",
+    formatDirectoryReadOutput("src", [
+      { name: "alpha.ts", isDirectory: false },
+      { name: "nested", isDirectory: true },
+    ]),
+    "# This is a directory, not a file: src\n\nalpha.ts\nnested/",
+  );
+  const directoryRead = createReadToolOverride("/repo", {
+    fs: {
+      stat: async () => ({ isDirectory: () => true }),
+      readdir: async () => [
+        { name: "beta.ts", isDirectory: () => false },
+        { name: "alpha", isDirectory: () => true },
+      ],
+    },
+    readTool: {
+      execute: async () => {
+        throw new Error("directory reads should not delegate");
+      },
+    },
+  });
+  const directoryResult = await directoryRead.execute("tool-call", { path: "src" }, undefined, undefined, createFakeContext("/repo") as never);
+  expectEqual(
+    "read override lists directory contents",
+    directoryResult.content[0].text,
+    "# This is a directory, not a file: src\n\nalpha/\nbeta.ts",
+  );
+  const delegatedReads: string[] = [];
+  const fileRead = createReadToolOverride("/repo", {
+    fs: {
+      stat: async () => ({ isDirectory: () => false }),
+      readdir: async () => {
+        throw new Error("file reads should not readdir");
+      },
+    },
+    readTool: {
+      execute: async (_toolCallId, params) => {
+        delegatedReads.push(params.path);
+        return { content: [{ type: "text", text: "file contents" }], details: {} };
+      },
+    },
+  });
+  const fileResult = await fileRead.execute("tool-call", { path: "@lib/main.ts" }, undefined, undefined, createFakeContext("/repo") as never);
+  expectEqual("read override strips leading @ before delegating", delegatedReads[0], "lib/main.ts");
+  expectEqual("read override preserves delegated file output", fileResult.content[0].text, "file contents");
+  const fallbackReads: string[] = [];
+  const fallbackRead = createReadToolOverride("/repo", {
+    fs: {
+      stat: async () => {
+        throw new Error("missing path");
+      },
+      readdir: async () => [],
+    },
+    readTool: {
+      execute: async (_toolCallId, params) => {
+        fallbackReads.push(params.path);
+        return { content: [{ type: "text", text: "fallback file output" }], details: {} };
+      },
+    },
+  });
+  const fallbackResult = await fallbackRead.execute("tool-call", { path: "missing.txt" }, undefined, undefined, createFakeContext("/repo") as never);
+  expectEqual("read override falls back to the original implementation on non-directories", fallbackReads[0], "missing.txt");
+  expectEqual("read override preserves fallback output", fallbackResult.content[0].text, "fallback file output");
+  expectEqual("tool policy parses unsupervised", parseSupervisionModeCommand("unsupervised")?.action, "unsupervised");
   expectEqual("tool policy formats sorted names for stable status text", formatDisabledWorkflowTools(new Set(["write", "bash", "edit"])), "bash, edit, write");
   expectEqual("supervision mode defaults to status", parseSupervisionModeCommand("")?.action, "status");
   expectEqual("supervision mode parses unsupervised", parseSupervisionModeCommand("unsupervised")?.action, "unsupervised");
