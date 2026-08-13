@@ -79,7 +79,18 @@ export async function runWorkflowChecksWithSettings(
   const llmSections: string[] = ["## TDD workflow checks"];
   const userSections: string[] = ["## TDD workflow checks"];
   let failed = false;
+  let stopBeforeJj = false;
+  let stopReason: string | undefined;
   let latestTestSummary: WorkflowTestSummary | undefined;
+
+  const finalize = (): WorkflowCheckFeedback => {
+    const summaryFeedback = formatWorkflowCheckSummary(latestTestSummary, failed);
+    return {
+      summaryFeedback: stopReason === undefined ? summaryFeedback : `${stopReason}\n\n${summaryFeedback}`,
+      llmFeedback: llmSections.join("\n\n"),
+      userFeedback: userSections.join("\n\n"),
+    };
+  };
 
   ctx.ui.setStatus("tdd-workflow-checks", "checks: running");
 
@@ -105,8 +116,15 @@ export async function runWorkflowChecksWithSettings(
         ok,
         formatCommandOutput,
       });
-      latestTestSummary = evaluation.testSummary ?? latestTestSummary;
-      const summaryFailed = (evaluation.testSummary?.failed ?? 0) > 0;
+      const rawCommandOutput = formatFullCommandOutput(result.stdout, result.stderr);
+      const parsedOutput = result.stdout.includes("PARSE_FAIL")
+        ? "Could not parse test output"
+        : evaluation.output;
+      const parsedTestSummary = result.stdout.includes("PARSE_FAIL")
+        ? { passed: 0, failed: 1, skipped: 0, total: 1, msg: "parse error" }
+        : evaluation.testSummary;
+      latestTestSummary = parsedTestSummary ?? latestTestSummary;
+      const summaryFailed = (parsedTestSummary?.failed ?? 0) > 0;
       failed ||= summaryFailed;
 
       const section = buildWorkflowCheckFeedback({
@@ -114,8 +132,8 @@ export async function runWorkflowChecksWithSettings(
         ok: ok && !summaryFailed,
         code: result.code,
         killed: result.killed,
-        evaluatedOutput: evaluation.output,
-        commandOutput: formatFullCommandOutput(result.stdout, result.stderr),
+        evaluatedOutput: parsedOutput,
+        commandOutput: rawCommandOutput,
       });
       llmSections.push(section.llmSection);
       userSections.push(section.userSection);
@@ -127,20 +145,26 @@ export async function runWorkflowChecksWithSettings(
       });
       if (!shouldContinue) {
         failed = true;
-        const stopReason =
-          evaluation.stopReason ??
-          `Stopping before later checks because ${check.label} did not pass. Fix checks in order.`;
+        stopReason = result.stdout.includes("PARSE_FAIL")
+          ? "Could not parse test output"
+          : evaluation.stopReason ??
+            `Stopping before later checks because ${check.label} did not pass. Fix checks in order.`;
         llmSections.push(stopReason);
         userSections.push(stopReason);
+        stopBeforeJj = true;
         break;
       }
     }
 
-    const jjResult = await createJjChangeIfNeeded(pi, ctx, latestTestSummary);
-    if (jjResult !== undefined) {
-      llmSections.push(jjResult);
-      userSections.push(jjResult);
+    if (!stopBeforeJj) {
+      const jjResult = await createJjChangeIfNeeded(pi, ctx, latestTestSummary);
+      if (jjResult !== undefined) {
+        llmSections.push(jjResult);
+        userSections.push(jjResult);
+      }
     }
+
+    return finalize();
   } finally {
     const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
     ctx.ui.setStatus(
@@ -149,9 +173,4 @@ export async function runWorkflowChecksWithSettings(
     );
   }
 
-  return {
-    summaryFeedback: formatWorkflowCheckSummary(latestTestSummary, failed),
-    llmFeedback: llmSections.join("\n\n"),
-    userFeedback: userSections.join("\n\n"),
-  };
 }

@@ -17,6 +17,7 @@ export default function (pi: ExtensionAPI) {
     loadProjectTestSettings,
     runWorkflowChecks,
     runSelfTests,
+    writeStderr: (text: string) => process.stderr.write(text),
   });
 
   pi.registerMessageRenderer("tdd-workflow-checks", (message, options) =>

@@ -137,10 +137,18 @@ export function documentedWorkflowSettings(): ProjectTestSettings {
     evaluateCheck: ({ check, stdout, stderr, ok, formatCommandOutput }) => {
       if (stdout.includes("FAIL")) {
         return {
-          output: "First parsed failure only, so the agent fixes one thing at a time.",
-          testSummary: { passed: 0, failed: 1, skipped: 0, total: 1, msg: "parsed failure" },
+          output: "test 3: something went wrong",
+          testSummary: { passed: 4, failed: 1, skipped: 0, total: 5 },
           continueChecks: false,
-          stopReason: "Showing details for only the first failing test.",
+          stopReason: "test 3: something went wrong",
+        };
+      }
+      if (stdout.includes("PARSE_FAIL")) {
+        return {
+          output: "Could not parse test output",
+          testSummary: { passed: 0, failed: 1, skipped: 0, total: 1, msg: "parse error" },
+          continueChecks: false,
+          stopReason: "Could not parse test output",
         };
       }
       if (stdout.includes("STOP")) {

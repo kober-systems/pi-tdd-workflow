@@ -15,6 +15,7 @@ export type WorkflowControllerDependencies = {
   loadProjectTestSettings(cwd: string): Promise<ProjectTestSettings | undefined>;
   runWorkflowChecks(pi: ExtensionAPI, ctx: ExtensionContext): Promise<WorkflowCheckFeedback>;
   runSelfTests(cwd: string): Promise<string>;
+  writeStderr(text: string): void;
 };
 
 export class WorkflowController {
@@ -126,9 +127,7 @@ export class WorkflowController {
   async handleHelperTestCommand(_args: string, ctx: ExtensionContext): Promise<void> {
     try {
       const result = await this.deps.runSelfTests(ctx.cwd);
-      if (!ctx.hasUI) {
-        process.stderr.write(`${result}\n`);
-      }
+      this.deps.writeStderr(`${result}\n`);
       ctx.ui.notify(result, "info");
       this.pi.sendMessage(
         {

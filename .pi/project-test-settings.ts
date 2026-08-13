@@ -12,6 +12,10 @@ function workflowTestSummary(passed: number, failed = 0, msg = ""): WorkflowTest
   return { passed, failed, skipped: 0, total: passed + failed, msg };
 }
 
+function formatWorkflowTestSummary(summary: WorkflowTestSummary): string {
+  return `Tests: ${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped`;
+}
+
 function helperSelfTestSummary(stdout: string, stderr: string, ok: boolean): WorkflowTestSummary {
   const output = [stdout, stderr].filter(Boolean).join("\n");
   const assertionLines = new Set(
@@ -29,7 +33,8 @@ function helperSelfTestSummary(stdout: string, stderr: string, ok: boolean): Wor
   }, 0);
 
   if (!ok) {
-    return workflowTestSummary(passed, 1, "self-test command failed");
+    const failureMessage = [stderr.trim(), stdout.trim()].find((line) => line !== "") ?? "self-test command failed";
+    return workflowTestSummary(passed, 1, failureMessage);
   }
 
   return passed > 0
@@ -86,12 +91,12 @@ function evaluateCheck({
 }: Parameters<ProjectTestSettings["evaluateCheck"]>[0]) {
   if (check.kind === "selfTest") {
     const testSummary = helperSelfTestSummary(stdout, stderr, ok);
-    const summaryMessage = testSummary.msg === undefined || testSummary.msg === "" ? "" : `\n${testSummary.msg}`;
+    const summaryMessage = testSummary.msg === undefined || testSummary.msg === "" ? "" : ` — ${testSummary.msg}`;
     const continueChecks = ok && testSummary.failed === 0;
     return {
       output: ok
         ? `TDD workflow helper self-tests passed.${summaryMessage}`
-        : formatCommandOutput(stdout, stderr),
+        : `${formatWorkflowTestSummary(testSummary)}${summaryMessage}`,
       testSummary,
       continueChecks,
       stopReason: continueChecks ? undefined : "Stopping because the helper self-tests failed or its output could not be parsed.",
@@ -177,6 +182,12 @@ function runSelfTests(): string {
   expectEqual("self-test summary counts failed command", failedWithCountsEvaluation.testSummary?.failed, 1);
   expectEqual("self-test failed command includes partial pass count", failedWithCountsEvaluation.testSummary?.passed, 18);
   expectEqual("self-test failed command total includes failed command", failedWithCountsEvaluation.testSummary?.total, 19);
+  expectEqual("self-test failed command includes failure message", failedWithCountsEvaluation.testSummary?.msg, "Error: project settings failed");
+  expectEqual(
+    "self-test failed command reports summary in output",
+    failedWithCountsEvaluation.output,
+    "Tests: 18 passed, 1 failed, 0 skipped — Error: project settings failed",
+  );
   expectEqual("self-test failed command stops checks", failedWithCountsEvaluation.continueChecks, false);
 
   const failedWithoutCountsEvaluation = evaluateCheck({
@@ -189,7 +200,7 @@ function runSelfTests(): string {
   expectEqual("self-test failed command without counts has no passed tests", failedWithoutCountsEvaluation.testSummary?.passed, 0);
   expectEqual("self-test failed command without counts records one failure", failedWithoutCountsEvaluation.testSummary?.failed, 1);
   expectEqual("self-test failed command without counts total includes failure", failedWithoutCountsEvaluation.testSummary?.total, 1);
-  expectEqual("self-test failed command without counts explains failure", failedWithoutCountsEvaluation.testSummary?.msg, "self-test command failed");
+  expectEqual("self-test failed command without counts explains failure", failedWithoutCountsEvaluation.testSummary?.msg, "Error: project settings failed");
   expectEqual("self-test failed command without counts stops checks", failedWithoutCountsEvaluation.continueChecks, false);
   expectEqual(
     "conflict marker check continues on success",

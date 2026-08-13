@@ -18,6 +18,7 @@ export function controllerDeps({
       return workflowFeedback();
     },
     runSelfTests: async () => selfTestResult,
+    writeStderr: (_text: string) => undefined,
   };
 }
 

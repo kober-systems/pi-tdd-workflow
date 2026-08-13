@@ -193,14 +193,19 @@ export async function runSelfTests(cwd: string): Promise<string> {
   expectEqual("workflow checks stop after a command exits unsuccessfully", failingCommandPi.calls.length, 1);
   expectEqual("workflow checks show stop reason after command failure", failingCommandFeedback.llmFeedback.includes("Fix checks in order"), true);
 
-  const failingSummaryPi = createFakePi([execResult({ stdout: "FAIL one test" })]);
+  const failingSummaryPi = createFakePi([execResult({ stdout: "FAIL test 3: something went wrong" })]);
   const failingSummaryFeedback = await runWorkflowChecksWithSettings(failingSummaryPi.pi, createFakeContext("/repo") as never, documentedWorkflowSettings());
   expectEqual("workflow checks stop when parsed test summary reports failures", failingSummaryPi.calls.length, 1);
-  expectEqual("workflow checks summarize parsed failures even with exit code zero", failingSummaryFeedback.summaryFeedback, "Tests: 0 passed, 1 failed, 0 skipped — parsed failure");
+  expectEqual("workflow checks show failing test error before summary", failingSummaryFeedback.summaryFeedback, "test 3: something went wrong\n\nTests: 4 passed, 1 failed, 0 skipped");
+
+  const parseFailurePi = createFakePi([execResult({ stdout: "PARSE_FAIL" })]);
+  const parseFailureFeedback = await runWorkflowChecksWithSettings(parseFailurePi.pi, createFakeContext("/repo") as never, documentedWorkflowSettings());
+  expectEqual("workflow checks stop when parsing fails", parseFailurePi.calls.length, 1);
+  expectEqual("workflow checks report parsing failures before the summary", parseFailureFeedback.summaryFeedback, "Could not parse test output\n\nTests: 0 passed, 1 failed, 0 skipped — parse error");
 
   const explicitStopPi = createFakePi([execResult({ stdout: "STOP after this passed command" })]);
   const explicitStopFeedback = await runWorkflowChecksWithSettings(explicitStopPi.pi, createFakeContext("/repo") as never, documentedWorkflowSettings());
-  //expectEqual("workflow checks honor project-defined progressive disclosure stops", explicitStopPi.calls.length, 1);
+  expectEqual("workflow checks honor project-defined progressive disclosure stops", explicitStopPi.calls.length, 1);
   expectEqual("workflow checks report the project-defined stop reason", explicitStopFeedback.llmFeedback.includes("Project asked to stop before later checks."), true);
 
   const killedPi = createFakePi([execResult({ code: 124, killed: true, stderr: "timeout" })]);
@@ -231,7 +236,7 @@ export async function runSelfTests(cwd: string): Promise<string> {
   await runWorkflowRendererTests(expectEqual);
 
   const projectTestSettings = await loadProjectTestSettings(cwd);
-  const projectSettingsResult = projectTestSettings?.runSelfTests?.();
+  const projectSettingsResult = await Promise.resolve(projectTestSettings?.runSelfTests?.());
   return [`TDD workflow helper self-tests passed (${assertionCount()} assertions).`, projectSettingsResult]
     .filter(Boolean)
     .join("\n");
