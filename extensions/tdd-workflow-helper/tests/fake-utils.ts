@@ -48,10 +48,14 @@ export function createFakePi(results: FakeExecResult[]): { pi: { exec(command: s
   };
 }
 
-export function createFakeContext(cwd: string, options: { hasUI?: boolean; confirmResult?: boolean } = {}) {
+export function createFakeContext(
+  cwd: string,
+  options: { hasUI?: boolean; confirmResult?: boolean; customResult?: unknown } = {},
+) {
   const statuses: Array<{ key: string; value: string }> = [];
   const notifications: Array<{ message: string; level: string }> = [];
   const confirmations: Array<{ title: string; message: string }> = [];
+  const customPrompts: Array<{ overlay?: boolean; overlayOptions?: unknown }> = [];
   return {
     cwd,
     hasUI: options.hasUI ?? true,
@@ -59,6 +63,7 @@ export function createFakeContext(cwd: string, options: { hasUI?: boolean; confi
     statuses,
     notifications,
     confirmations,
+    customPrompts,
     ui: {
       setStatus: (key: string, value: string): void => {
         statuses.push({ key, value });
@@ -69,6 +74,11 @@ export function createFakeContext(cwd: string, options: { hasUI?: boolean; confi
       confirm: async (title: string, message: string) => {
         confirmations.push({ title, message });
         return options.confirmResult ?? true;
+      },
+      custom: async <T>(factory: unknown, customOptions?: { overlay?: boolean; overlayOptions?: unknown }) => {
+        customPrompts.push(customOptions ?? {});
+        void factory;
+        return options.customResult as T;
       },
     },
   };

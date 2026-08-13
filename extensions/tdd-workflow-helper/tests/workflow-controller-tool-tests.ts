@@ -37,12 +37,14 @@ async function testToolCallIgnoresNonGuardedCases(expectEqual: ExpectEqual): Pro
 
 async function testGuardedMutationConfirmationDenialBlocks(expectEqual: ExpectEqual): Promise<void> {
   const fakePi = createFakeExtensionPi();
-  const ctx = createFakeContext("/repo", { confirmResult: false });
+  const ctx = createFakeContext("/repo", { confirmResult: false, customResult: "Use the existing API instead." });
   const controller = new WorkflowController(fakePi.pi as never, controllerDeps({ settings: documentedWorkflowSettings() }));
 
   const testFileResult = await controller.handleToolCall({ toolName: "edit", input: { path: "test/foo_test.ts" } }, ctx as never);
   expectEqual("supervised denial blocks guarded test mutation", testFileResult?.block, true);
   expectEqual("supervised denial prompts before blocking", ctx.confirmations.length, 1);
+  expectEqual("supervised denial offers a follow-up note prompt", ctx.customPrompts.length, 1);
+  expectEqual("supervised denial includes the user note", testFileResult?.reason.includes("User note: Use the existing API instead."), true);
 
   const noUiCtx = createFakeContext("/repo", { hasUI: false });
   const outsideResult = await controller.handleToolCall({ toolName: "write", input: { path: "/tmp/outside.txt" } }, noUiCtx as never);

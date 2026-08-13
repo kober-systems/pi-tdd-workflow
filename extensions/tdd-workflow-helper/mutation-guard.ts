@@ -1,4 +1,5 @@
 import { isAbsolute, relative, resolve } from "node:path";
+import { matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
 
 /** Escapes a literal string for use inside a regular expression. */
 function escapeRegex(value: string): string {
@@ -63,8 +64,13 @@ const TEST_MODIFICATION_REJECTION_MESSAGE =
 const OUTSIDE_PROJECT_REJECTION_MESSAGE =
   "Modifications outside the project are not permitted. Do not try it again.";
 
+function appendUserNote(message: string, userNote: string | undefined): string {
+  const note = userNote?.trim();
+  return note === undefined || note === "" ? message : `${message}\nUser note: ${note}`;
+}
+
 /** Builds the rejection message required when a guarded mutation cannot be confirmed. */
-export function guardedMutationRejectionMessage(reason: string): string {
+export function guardedMutationRejectionMessage(reason: string, userNote?: string): string {
   const guardedPath = reason.split(": ").slice(1).join(": ");
   if (
     reason.startsWith("modify guarded test file:") ||
@@ -75,13 +81,72 @@ export function guardedMutationRejectionMessage(reason: string): string {
     guardedPath.includes("/test/") ||
     guardedPath.includes("/tests/")
   ) {
-    return TEST_MODIFICATION_REJECTION_MESSAGE;
+    return appendUserNote(TEST_MODIFICATION_REJECTION_MESSAGE, userNote);
   }
   if (reason.startsWith("modify file outside the project directory:")) {
-    return OUTSIDE_PROJECT_REJECTION_MESSAGE;
+    return appendUserNote(OUTSIDE_PROJECT_REJECTION_MESSAGE, userNote);
   }
 
-  return `Modification rejected because this path is guarded: ${reason}`;
+  return appendUserNote(`Modification rejected because this path is guarded: ${reason}`, userNote);
+}
+
+class GuardedMutationNotePrompt {
+  private note = "";
+
+  constructor(
+    private readonly reason: string,
+    private readonly theme: { fg(color: string, text: string): string },
+    private readonly done: (value: string | null) => void,
+  ) {}
+
+  handleInput(data: string): void {
+    if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) {
+      this.done(null);
+      return;
+    }
+    if (matchesKey(data, "return")) {
+      this.done(this.note.trim() === "" ? null : this.note.trim());
+      return;
+    }
+    if (matchesKey(data, "backspace")) {
+      this.note = this.note.slice(0, -1);
+      return;
+    }
+    if (data.length === 1 && data.charCodeAt(0) >= 32) {
+      this.note += data;
+    }
+  }
+
+  render(width: number): string[] {
+    const lines = [
+      this.theme.fg("accent", "Reject with a message"),
+      "",
+      truncateToWidth(`Reason: ${this.reason}`, width, "...", true),
+      "",
+      truncateToWidth(`> ${this.note}`, width, "...", true),
+      "",
+      this.theme.fg("dim", "Enter = submit • Esc = skip"),
+    ];
+    return lines.map((line) => truncateToWidth(line, width, "...", true));
+  }
+
+  invalidate(): void {}
+}
+
+/** Opens an optional note prompt after the user rejects a guarded modification. */
+export async function promptGuardedMutationNote(
+  ui: { custom<T>(...args: any[]): Promise<T> },
+  reason: string,
+): Promise<string | undefined> {
+  const note = await ui.custom<string | null>(
+    (_tui, theme, _keybindings, done) => new GuardedMutationNotePrompt(reason, theme, done),
+    {
+      overlay: true,
+      overlayOptions: { anchor: "center", width: 72, maxHeight: 10 },
+    },
+  );
+
+  return note?.trim() || undefined;
 }
 
 /** Builds the confirmation message required before guarded mutations. */

@@ -7,7 +7,7 @@ import {
   parseWorkflowToolCommand,
   workflowStatusMessage,
 } from "./commands";
-import { guardedMutationRejectionMessage, mutationGuardReason, resolveMutationTargetPath } from "./mutation-guard";
+import { guardedMutationRejectionMessage, mutationGuardReason, promptGuardedMutationNote, resolveMutationTargetPath } from "./mutation-guard";
 import { DEFAULT_PROJECT_TEST_SETTINGS_PATH, DEFAULT_WORKFLOW_DISABLED_TOOLS, MUTATION_TOOLS } from "./types";
 import type { ProjectTestSettings, SupervisionMode } from "./types";
 
@@ -171,9 +171,10 @@ export class WorkflowController {
       }
     }
 
-    const approved = await ctx.ui.confirm("Guarded file modification", `Allow pi to ${reason}?`);
+    const approved = await ctx.ui.confirm("Guarded file modification", `Allow pi to ${reason}? Choose No to add a note.`);
     if (!approved) {
-      return { block: true, reason: rejectionMessage };
+      const userNote = await promptGuardedMutationNote(ctx.ui, reason);
+      return { block: true, reason: guardedMutationRejectionMessage(reason, userNote) };
     }
 
     return undefined;

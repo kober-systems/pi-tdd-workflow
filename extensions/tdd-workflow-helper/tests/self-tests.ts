@@ -191,6 +191,11 @@ export async function runSelfTests(cwd: string): Promise<string> {
     guardedMutationRejectionMessage("modify guarded project test settings file: .pi/project-test-settings.ts"),
     "Modification rejected because this path is guarded: modify guarded project test settings file: .pi/project-test-settings.ts",
   );
+  expectEqual(
+    "guarded rejection can carry a user note",
+    guardedMutationRejectionMessage("modify guarded test file: test/foo_test.dart", "Please keep this API stable."),
+    "Modification of tests rejected. Implement them instead. If not possible cleanly add a note in test_suggestions.adoc and go on with the other tests.\nUser note: Please keep this API stable.",
+  );
 
   // workflow feedback
   const feedback = buildWorkflowCheckFeedback({

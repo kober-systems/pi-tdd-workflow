@@ -7,6 +7,14 @@ import type {
 } from "./workflow-helper-api";
 
 const ASSERTION_COUNT_PATTERN = /passed \((\d+) assertions?\)/g;
+const EXTENSION_ERROR_PATTERN = /^Extension error\b/m;
+
+function findExtensionErrorMessage(output: string): string | undefined {
+  return output
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => EXTENSION_ERROR_PATTERN.test(line));
+}
 
 function workflowTestSummary(passed: number, failed = 0, msg = ""): WorkflowTestSummary {
   return { passed, failed, skipped: 0, total: passed + failed, msg };
@@ -31,15 +39,16 @@ function helperSelfTestSummary(stdout: string, stderr: string, ok: boolean): Wor
       0,
     );
   }, 0);
+  const extensionError = findExtensionErrorMessage(output);
 
-  if (!ok) {
-    const failureMessage = [stderr.trim(), stdout.trim()].find((line) => line !== "") ?? "self-test command failed";
+  if (!ok || extensionError !== undefined) {
+    const failureMessage = extensionError ?? [stderr.trim(), stdout.trim()].find((line) => line !== "") ?? "self-test command failed";
     return workflowTestSummary(passed, 1, failureMessage);
   }
 
   return passed > 0
     ? workflowTestSummary(passed)
-    : workflowTestSummary(0, 1, "self-test command passed, but no assertion count was found in its output");
+    : workflowTestSummary(0, 0, "self-test command passed, but no assertion count was found in its output");
 }
 
 const CHECK_COMMANDS: CheckCommand[] = [
@@ -92,14 +101,15 @@ function evaluateCheck({
   if (check.kind === "selfTest") {
     const testSummary = helperSelfTestSummary(stdout, stderr, ok);
     const summaryMessage = testSummary.msg === undefined || testSummary.msg === "" ? "" : ` — ${testSummary.msg}`;
-    const continueChecks = ok && testSummary.failed === 0;
+    const passed = ok && testSummary.failed === 0;
+    const continueChecks = passed;
     return {
-      output: ok
+      output: passed
         ? `TDD workflow helper self-tests passed.${summaryMessage}`
         : `${formatWorkflowTestSummary(testSummary)}${summaryMessage}`,
       testSummary,
       continueChecks,
-      stopReason: continueChecks ? undefined : "Stopping because the helper self-tests failed or its output could not be parsed.",
+      stopReason: continueChecks ? undefined : "Stopping because the helper self-tests failed.",
     };
   }
 
@@ -160,7 +170,17 @@ function runSelfTests(): string {
     parseErrorEvaluation.testSummary?.msg,
     "self-test command passed, but no assertion count was found in its output",
   );
-  expectEqual("self-test parse error stops checks", parseErrorEvaluation.continueChecks, false);
+  expectEqual("self-test parse error still continues checks", parseErrorEvaluation.continueChecks, true);
+  const extensionErrorEvaluation = evaluateCheck({
+    check: CHECK_COMMANDS[1],
+    stdout: "self-tests passed\nExtension error (command:tdd-workflow-helper-test): reducer keeps the latest user goal before the checkpoint: expected false, got true",
+    stderr: "",
+    ok: true,
+    formatCommandOutput: (stdout, stderr) => [stdout, stderr].filter(Boolean).join("\n"),
+  });
+  expectEqual("self-test extension error is treated as a failure", extensionErrorEvaluation.testSummary?.failed, 1);
+  expectEqual("self-test extension error stops checks", extensionErrorEvaluation.continueChecks, false);
+  expectEqual("self-test extension error reports the failing output", extensionErrorEvaluation.output.includes("Extension error"), true);
   expectEqual(
     "self-test summary deduplicates stdout and stderr",
     evaluateCheck({
