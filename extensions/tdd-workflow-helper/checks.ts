@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createJjChangeIfNeeded } from "./jj";
-import { formatCommandOutput, formatFullCommandOutput } from "./output";
+import { formatCommandOutput, formatFullCommandOutput, isCommandOutputTruncated } from "./output";
 import { loadProjectTestSettings } from "./project-settings";
 import { DEFAULT_PROJECT_TEST_SETTINGS_PATH, type ProjectTestSettings, type WorkflowTestSummary } from "./types";
 
@@ -117,6 +117,9 @@ export async function runWorkflowChecksWithSettings(
         formatCommandOutput,
       });
       const rawCommandOutput = formatFullCommandOutput(result.stdout, result.stderr);
+      const manuallyFilteredOutput = ctx.hasUI && isCommandOutputTruncated(rawCommandOutput)
+        ? await ctx.ui.editor("Filter truncated workflow check output", rawCommandOutput)
+        : undefined;
       const parsedOutput = result.stdout.includes("PARSE_FAIL")
         ? "Could not parse test output"
         : evaluation.output;
@@ -127,12 +130,15 @@ export async function runWorkflowChecksWithSettings(
       const summaryFailed = (parsedTestSummary?.failed ?? 0) > 0;
       failed ||= summaryFailed;
 
+      const llmOutput = manuallyFilteredOutput !== undefined && manuallyFilteredOutput !== rawCommandOutput
+        ? `[User manually filtered this output from ${rawCommandOutput.length} characters.]\n${manuallyFilteredOutput}`
+        : parsedOutput;
       const section = buildWorkflowCheckFeedback({
         label: check.label,
         ok: ok && !summaryFailed,
         code: result.code,
         killed: result.killed,
-        evaluatedOutput: parsedOutput,
+        evaluatedOutput: llmOutput,
         commandOutput: rawCommandOutput,
       });
       llmSections.push(section.llmSection);

@@ -258,6 +258,32 @@ export async function runSelfTests(cwd: string): Promise<string> {
   const passingFeedback = await runWorkflowChecksWithSettings(passingPi.pi, passingCtx as never, documentedWorkflowSettings());
   expectEqual("workflow checks run ordered commands before jj bookkeeping", passingPi.calls.map((call) => call.command).join(","), "unit,lint,jj");
   expectEqual("workflow checks summarize the latest parsed test result", passingFeedback.summaryFeedback, "Tests: 1 passed, 0 failed, 0 skipped");
+
+  const manuallyFilteredOutput = "PASS unit\nonly the relevant failure details";
+  const longCheckOutput = `${"noise\n".repeat(900)}${manuallyFilteredOutput}`;
+  const manualFilterCtx = createFakeContext("/repo", { editorResult: manuallyFilteredOutput });
+  const manualFilterPi = createFakePi([
+    execResult({ stdout: longCheckOutput }),
+    execResult({ stdout: "PASS lint" }),
+    execResult({ stdout: "The working copy has no changes.\n" }),
+  ]);
+  const manualFilterFeedback = await runWorkflowChecksWithSettings(manualFilterPi.pi, manualFilterCtx as never, documentedWorkflowSettings());
+  expectEqual("truncated workflow output is opened in the editor", manualFilterCtx.editorPrompts.length, 1);
+  expectEqual("manually filtered workflow output is sent to the LLM", manualFilterFeedback.llmFeedback.includes(manuallyFilteredOutput), true);
+  expectEqual("manual filtering does not alter user-visible full output", manualFilterFeedback.userFeedback.includes(longCheckOutput.slice(0, 20)), true);
+
+  const unchangedFilterCtx = createFakeContext("/repo", { editorResult: longCheckOutput });
+  const unchangedFilterPi = createFakePi([execResult({ stdout: longCheckOutput })]);
+  const unchangedFilterFeedback = await runWorkflowChecksWithSettings(unchangedFilterPi.pi, unchangedFilterCtx as never, {
+    ...documentedWorkflowSettings(),
+    checkCommands: [{ label: "unit tests", command: "unit", args: [], timeout: 1000, kind: "test" }],
+    evaluateCheck: ({ stdout, stderr, ok, formatCommandOutput }) => ({
+      output: formatCommandOutput(stdout, stderr),
+      testSummary: { passed: ok ? 1 : 0, failed: ok ? 0 : 1, skipped: 0, total: 1 },
+      continueChecks: ok,
+    }),
+  });
+  expectEqual("accepting unchanged editor content keeps automatic truncation", unchangedFilterFeedback.llmFeedback.includes("... truncated"), true);
   expectEqual("workflow checks mark all-passing checks as passed", lastStatusValue(passingCtx).startsWith("checks: passed"), true);
 
   const failingCommandPi = createFakePi([execResult({ code: 1, stderr: "compiler error" })]);

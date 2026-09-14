@@ -50,12 +50,13 @@ export function createFakePi(results: FakeExecResult[]): { pi: { exec(command: s
 
 export function createFakeContext(
   cwd: string,
-  options: { hasUI?: boolean; confirmResult?: boolean; customResult?: unknown } = {},
+  options: { hasUI?: boolean; confirmResult?: boolean; customResult?: unknown; editorResult?: string } = {},
 ) {
   const statuses: Array<{ key: string; value: string }> = [];
   const notifications: Array<{ message: string; level: string }> = [];
   const confirmations: Array<{ title: string; message: string }> = [];
   const customPrompts: Array<{ overlay?: boolean; overlayOptions?: unknown }> = [];
+  const editorPrompts: string[] = [];
   return {
     cwd,
     hasUI: options.hasUI ?? true,
@@ -64,6 +65,7 @@ export function createFakeContext(
     notifications,
     confirmations,
     customPrompts,
+    editorPrompts,
     ui: {
       setStatus: (key: string, value: string): void => {
         statuses.push({ key, value });
@@ -79,6 +81,10 @@ export function createFakeContext(
         customPrompts.push(customOptions ?? {});
         void factory;
         return options.customResult as T;
+      },
+      editor: async (_title: string, text: string) => {
+        editorPrompts.push(text);
+        return options.editorResult;
       },
     },
   };
