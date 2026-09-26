@@ -64,14 +64,20 @@ export type CheckCommand = {
   kind?: string;
 };
 
+export type PreparedTest = {
+  name: string;
+  path: string;
+  edits: Array<{ oldText: string; newText: string }>;
+};
+
 export type ProjectTestSettings = {
   checkCommands: CheckCommand[];
   guardedPaths?: string[];
-  preparedTests?: Array<{
-    name: string;
-    path: string;
-    edits: Array<{ oldText: string; newText: string }>;
-  }>;
+  preparedTests?: PreparedTest[];
+  getPreparedTests?(args: {
+    cwd: string;
+    signal?: AbortSignal;
+  }): PreparedTest[] | Promise<PreparedTest[]>;
   isProjectRepository(cwd: string): boolean;
   evaluateCheck(args: {
     check: CheckCommand;
@@ -141,8 +147,7 @@ to the agent; the user-visible feedback also includes the full
 command output. This simple version reports whether the command
 passed, without inventing per-test counts. For test counts or
 first-failure-only details, parse a stable runner output format and
-return a `testSummary` in `evaluateCheck` (see the [configuration
-skill](../../../../skills/project-test-settings/SKILL.md)). `cargo
+return a `testSummary` in `evaluateCheck` (see [§11: Parse a test summary for `jj` checkpoints](#11-parse-a-test-summary-for-jj-checkpoints)). `cargo
 clippy` requires the Clippy component; install it with `rustup component
 add clippy` if necessary.
 
@@ -316,19 +321,96 @@ that replacement, and then runs the normal checks. It does not give the
 agent general permission to edit tests. If the test is already active,
 invoking it again makes no change and does not trigger checks.
 
-For larger projects you can return prepared tests dynamically with
-`getPreparedTests`, add `guardedPaths`, or implement structured
+For larger projects you can discover prepared tests dynamically as shown
+in the next section, add `guardedPaths`, or implement structured
 test-output parsing. Keep fast, focused checks first so later checks
 remain hidden until earlier problems are fixed. If the project is a
 `jj` repository and a parsed test summary reports passing tests, the
 extension can also create a new `jj` change after successful checks; the
-simple configuration above does not supply such a summary.
+simple configuration above does not supply such a summary (see [§11](#11-parse-a-test-summary-for-jj-checkpoints)).
 
 For the full settings contract and a different language example,
 see [the extension README](../../README.md) and [Flutter settings
 example](../../examples/flutter/project-test-settings.ts).
 
-## 8. Grow the project with a backlog of tests
+## 8. Discover ignored Rust tests automatically (optional)
+
+In §7, each ignored test needs a hand-written `preparedTests` entry. If
+all your integration tests use the same layout — `#[test]`, immediately
+followed by `#[ignore]`, immediately followed by `fn name(...)` — you can
+build those entries from the files instead. Keep the test bodies under your
+control; discovery only authorizes removal of the `#[ignore]` line.
+
+In `.pi/project-test-settings.ts`, add these imports (and add
+`PreparedTest` to the type import from `./workflow-helper-api`):
+
+```ts
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path"; // merge with the existing join import
+```
+
+Add this function before `const settings`:
+
+```ts
+async function discoverIgnoredTests(
+  cwd: string,
+  signal?: AbortSignal,
+): Promise<PreparedTest[]> {
+  const tests: PreparedTest[] = [];
+  const directory = join(cwd, "tests");
+  const files = (await readdir(directory, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".rs"))
+    .map((entry) => entry.name)
+    .sort();
+
+  for (const file of files) {
+    signal?.throwIfAborted();
+    const path = `tests/${file}`;
+    const source = await readFile(join(directory, file), "utf8");
+    // Capture exactly the ignore attribute, newline, indentation, and fn header.
+    const ignored = /^([ \t]*)#\[test\](\r?\n)\1(#\[ignore\]\2\1fn ([A-Za-z_][A-Za-z0-9_]*)[ \t]*\()/gm;
+    for (const match of source.matchAll(ignored)) {
+      const oldText = match[3];
+      tests.push({
+        name: `${path}::${match[4]}`,
+        path,
+        edits: [{
+          oldText,
+          newText: oldText.replace(`#[ignore]${match[2]}${match[1]}`, ""),
+        }],
+      });
+    }
+  }
+  return tests;
+}
+```
+
+Then add this property to the existing `settings` object **instead of**
+`preparedTests`:
+
+```ts
+getPreparedTests: ({ cwd, signal }) => discoverIgnoredTests(cwd, signal),
+```
+
+For the §7 example, discovery returns
+`tests/greeting.rs::greets_a_second_name` with an edit equivalent to
+removing only `#[ignore]` and its newline. Ask pi to call `activate_test`
+with `{ "name": "tests/greeting.rs::greets_a_second_name" }`. After
+activation, that test no longer matches the pattern, so it disappears
+from the available prepared tests. The callback runs when `activate_test`
+is called; it returns the **complete** list and takes precedence over any
+static `preparedTests` array, even if it returns an empty list.
+
+This example scans only top-level `tests/*.rs` files and only the exact
+attribute order shown; adapt the matcher deliberately if your project uses
+other Rust test layouts or `#[ignore = "reason"]`. Each generated `oldText`
+must occur exactly once in its file for activation to succeed. Use stable,
+unique names (here, path plus function name), and keep each plan restricted
+to one project-relative file and one ignored test. `activate_test` still
+validates the replacement and runs the normal checks; it does not authorize
+arbitrary test edits.
+
+## 9. Grow the project with a backlog of tests
 
 The first two steps got a working CLI. As the project grows, **tests are
 its most valuable asset**: they record the behavior you chose, give the
@@ -370,10 +452,12 @@ fn help_shows_usage_on_stdout() {
 Add them yourself, or review and approve the guarded test edit in pi.
 With `#[ignore]`, `cargo test` compiles the tests but does not run them;
 the existing tests should stay green. These are two distinct behavior
-contracts, not a request to implement both at once. Add two entries to
-the **existing** `preparedTests` array in
-`.pi/project-test-settings.ts` (or add the array to `settings` if you
-skipped §7):
+contracts, not a request to implement both at once. If you used the dynamic discovery in §8, these tests are picked up
+automatically as `tests/cli.rs::missing_name_shows_usage_on_stderr`
+and `tests/cli.rs::help_shows_usage_on_stdout`; use those names when
+activating them below. Otherwise, add two entries to the **existing**
+`preparedTests` array in `.pi/project-test-settings.ts` (or add the
+array to `settings` if you skipped §7):
 
 ```ts
 {
@@ -403,7 +487,8 @@ to change any other assertion or enable an unregistered test.
 
 Ask pi: “Activate `missing name shows usage`, then make it pass with the
 smallest production change. Do not activate the help test yet.” It can
-call `activate_test` with `{ "name": "missing name shows usage" }`.
+call `activate_test` with `{ "name": "missing name shows usage" }` (or
+`{ "name": "tests/cli.rs::missing_name_shows_usage_on_stderr" }` with §8).
 Activation runs the configured checks. Expect **red**: the current
 `main.rs` panics on a missing name, so stderr is not the specified usage
 line. If the failure instead comes from a typo or broken setup, fix
@@ -426,7 +511,8 @@ should change.
 
 Only after the first cycle is green, ask pi: “Activate `help shows usage`
 and implement that behavior without changing the existing tests.” It
-can call `activate_test` with `{ "name": "help shows usage" }`.
+can call `activate_test` with `{ "name": "help shows usage" }` (or
+`{ "name": "tests/cli.rs::help_shows_usage_on_stdout" }` with §8).
 Expect **red** again: the current program treats `--help` as a name and
 prints `Hello, --help!`. Ask pi to make that flag print the usage line
 to stdout and exit successfully. Once the automatic checks are green,
@@ -451,12 +537,14 @@ later provider requests after a successful `jj` checkpoint, keeping a
 short checkpoint summary and the latest workflow-check results after
 it. That is conditional: it requires a `jj` repository and a valid
 parsed `testSummary` from `evaluateCheck` reporting passing tests; the
-simple settings in §2 do **not** provide one. Even with checkpoint
+simple settings in §2 do **not** provide one; [§11](#11-parse-a-test-summary-for-jj-checkpoints) adds an optional parser. Even with checkpoint
 reduction, ordinary conversation and code-reading messages are not
 removed by this feature. The focused one-test-at-a-time loop and
 concise check output help here regardless of whether `jj` is enabled.
+For a step-by-step explanation of what stays in the model's context, see
+[Context management](../context-management/README.md).
 
-## 9. Add architecture feedback to the refactor step
+## 10. Add architecture feedback to the refactor step
 
 Imagine `greeter` has grown beyond a few files. You have a home-grown
 linter that checks whether the implementation follows the project's
@@ -534,4 +622,94 @@ You own the behavioral tests and the architectural rules; pi uses the
 extension's ordered feedback to tackle one problem at a time. This is
 the spirit of the growing TDD loop: **red → behavioral green → safe
 refactor → all checks green → next test**.
+
+## 11. Parse a test summary for `jj` checkpoints (optional)
+
+The minimal settings in §2 deliberately report only command success. To
+let the helper create a `jj` checkpoint after green checks, it needs
+actual test counts. This example parses the `test result:` lines printed
+by the default, human-readable `cargo test` output. Cargo runs multiple
+test binaries (including doctests), so **sum all result lines**, not just
+the first. Keep the §2 `cargo test` command unchanged; do not use a custom
+reporter without adjusting the parser. For production integrations,
+prefer a stable machine-readable test reporter when one is available.
+
+First, add this type to `.pi/workflow-helper-api.ts` and add the optional
+field to the return type of its existing `evaluateCheck` declaration:
+
+```ts
+export type WorkflowTestSummary = {
+  passed: number;
+  failed: number;
+  skipped: number;
+  total: number;
+  msg?: string;
+};
+
+// Inside evaluateCheck's return type, next to output:
+testSummary?: WorkflowTestSummary;
+```
+
+In `.pi/project-test-settings.ts`, add this function before `const settings`:
+
+```ts
+import type { WorkflowTestSummary } from "./workflow-helper-api";
+
+function parseCargoTestSummary(stdout: string): WorkflowTestSummary | undefined {
+  const lines = stdout.split(/\r?\n/).filter((line) => line.startsWith("test result: "));
+  if (lines.length === 0) return undefined;
+
+  let passed = 0;
+  let failed = 0;
+  let skipped = 0;
+  for (const line of lines) {
+    const match = /^test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; \d+ filtered out;/.exec(line);
+    if (!match) return undefined; // Do not trust incomplete or unfamiliar output.
+    passed += Number(match[1]);
+    failed += Number(match[2]);
+    skipped += Number(match[3]);
+  }
+  return { passed, failed, skipped, total: passed + failed + skipped };
+}
+```
+
+Merge the new type import with the existing type import. Replace the
+`evaluateCheck` property from §2 with:
+
+```ts
+evaluateCheck: ({ check, stdout, stderr, ok, formatCommandOutput }) => {
+  const testSummary = check.kind === "test" && ok
+    ? parseCargoTestSummary(stdout)
+    : undefined;
+  const missingSummary = check.kind === "test" && ok && !testSummary;
+  return {
+    output: missingSummary
+      ? `Could not parse Cargo test results.\n${formatCommandOutput(stdout, stderr)}`
+      : ok ? `${check.label} passed.` : formatCommandOutput(stdout, stderr),
+    testSummary,
+    continueChecks: ok && !missingSummary,
+    stopReason: missingSummary
+      ? "Stopping: Cargo test output has no recognizable complete summary."
+      : ok ? undefined : `Stopping before later checks because ${check.label} failed.`,
+  };
+},
+```
+
+On a failing command, the original diagnostics remain visible and later
+checks stop; this example does not infer counts from a partial run. On a
+successful command with unrecognized output, it stops rather than
+inventing a passing summary. Here `skipped` counts Cargo's **ignored**
+tests; `filtered out` is not a run or skipped test. The helper requires
+`passed > 0`, `failed === 0`, and `passed + skipped === total` before it
+will attempt `jj` automation. Zero passing tests cannot create a
+checkpoint.
+
+To see cleanup, run this in a **`jj` repository with working-copy changes**:
+activate a prepared test, make it pass, and let *all* ordered checks
+succeed. If `jj status`, `jj describe` (when needed), and `jj new` succeed,
+the helper emits a checkpoint. Before the next model request it reduces
+older workflow-check messages as described in [Context management](../context-management/README.md).
+A Git-only project, a clean `jj` working copy, a failed later check, or
+an unsuccessful `jj new` does not create that checkpoint. The tutorial
+still works without this optional step.
 
