@@ -2,6 +2,8 @@
 
 Reusable pi extension for a strict TDD workflow.
 
+**Start here:** [Rust CLI tutorial](docs/tutorial/README.md) — a step-by-step guide to installation, project configuration, red/green feedback, safeguards, and prepared tests. This README is a compact reference.
+
 The helper is project-language agnostic. It does not know about Flutter, Dart,
 Node.js, Python, Rust, Go, or any other language by default. Instead, each
 project provides `.pi/project-test-settings.ts` to adapt the workflow to its own
