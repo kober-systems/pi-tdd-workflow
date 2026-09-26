@@ -54,7 +54,7 @@ The repository-local development paths link back into this package:
 activate_test { "name": "<configured prepared test>" }
 ```
 
-Prepared tests and their exact activation replacements are declared in `.pi/project-test-settings.ts`.
+Prepared tests and their exact activation replacements are declared with `preparedTests`, or returned dynamically by `getPreparedTests`, in `.pi/project-test-settings.ts`.
 
 ## Commands
 

@@ -83,14 +83,22 @@ export type PreparedTest = {
   edits: PreparedTestEdit[];
 };
 
+/** Context provided when a project dynamically discovers prepared tests. */
+export type PreparedTestsContext = {
+  cwd: string;
+  signal?: AbortSignal;
+};
+
 /** Project-specific test and validation behavior loaded from `.pi/project-test-settings.ts`. */
 export type ProjectTestSettings = {
   /** Ordered checks; later commands are hidden until earlier commands pass. */
   checkCommands: CheckCommand[];
   /** Additional project-relative glob patterns that require user confirmation before edits. */
   guardedPaths?: string[];
-  /** User-prepared disabled tests that activate_test may enable without a confirmation prompt. */
+  /** Static user-prepared disabled tests that activate_test may enable without a confirmation prompt. */
   preparedTests?: PreparedTest[];
+  /** Dynamically returns the complete prepared-test list. Takes precedence over preparedTests when defined. */
+  getPreparedTests?(args: PreparedTestsContext): PreparedTest[] | Promise<PreparedTest[]>;
   isProjectRepository(cwd: string): boolean;
   evaluateCheck(args: {
     check: CheckCommand;

@@ -129,6 +129,22 @@ const projectTestSettings: ProjectTestSettings = {
 export default projectTestSettings;
 ```
 
+### Dynamic prepared-test discovery
+
+Projects may replace the static `preparedTests` list with language- or framework-specific discovery logic:
+
+```ts
+const projectTestSettings: ProjectTestSettings = {
+  getPreparedTests: async ({ cwd, signal }) => {
+    return discoverPreparedTests(cwd, signal);
+  },
+
+  // Remaining settings...
+};
+```
+
+The callback may return `PreparedTest[]` directly or through a promise. It receives the active project directory and the tool call's abort signal. When `getPreparedTests` is defined, its complete result takes precedence over `preparedTests`; an empty result does not fall back to the static list. Without the callback, the existing static behavior is unchanged.
+
 ### Type helper file
 
 For local type safety, create:
@@ -151,7 +167,8 @@ The extension intentionally does not statically import this project-local file, 
 
 - `checkCommands`: ordered commands to run. Later commands are hidden until earlier commands pass.
 - `guardedPaths?`: additional project-relative glob patterns that require confirmation in supervised mode and are rejected in unsupervised mode.
-- `preparedTests?`: named, project-relative activation plans. Each plan targets one file and contains exact, non-overlapping replacements. The complete plan is validated before the file is written.
+- `preparedTests?`: static named, project-relative activation plans. Each plan targets one file and contains exact, non-overlapping replacements. The complete plan is validated before the file is written.
+- `getPreparedTests?({ cwd, signal })`: optional synchronous or asynchronous discovery callback returning the complete `PreparedTest[]` list. It takes precedence over `preparedTests` when present.
 - `isProjectRepository(cwd)`: auto-enable predicate for the current project.
 - `evaluateCheck(...)`: converts command results into user-facing output and can explicitly stop later checks with `continueChecks: false`.
 - `runSelfTests?()`: optional project-specific self-tests run by `/tdd-workflow-helper-test`.

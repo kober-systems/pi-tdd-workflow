@@ -79,6 +79,21 @@ function isOutsideProject(cwd: string, path: string): boolean {
   return relativePath.startsWith("..") || isAbsolute(relativePath);
 }
 
+async function resolvePreparedTests(
+  settings: ProjectTestSettings | undefined,
+  cwd: string,
+  signal: AbortSignal | undefined,
+) {
+  const preparedTests = settings?.getPreparedTests === undefined
+    ? settings?.preparedTests ?? []
+    : await settings.getPreparedTests({ cwd, signal });
+
+  if (!Array.isArray(preparedTests)) {
+    throw new Error("getPreparedTests must return an array of prepared tests.");
+  }
+  return preparedTests;
+}
+
 /** Creates the narrowly scoped tool used to activate a user-prepared test. */
 export function createActivateTestTool(
   dependencies: Partial<ActivationDependencies> = {},
@@ -106,7 +121,7 @@ export function createActivateTestTool(
       }
 
       const settings = await deps.loadProjectTestSettings(ctx.cwd);
-      const preparedTests = settings?.preparedTests ?? [];
+      const preparedTests = await resolvePreparedTests(settings, ctx.cwd, signal);
       const matches = preparedTests.filter((test) => test.name === params.name);
       if (matches.length !== 1) {
         const available = preparedTests.map((test) => test.name).join(", ") || "none";

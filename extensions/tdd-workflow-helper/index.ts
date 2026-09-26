@@ -12,6 +12,7 @@ export type {
   CheckEvaluation,
   PreparedTest,
   PreparedTestEdit,
+  PreparedTestsContext,
   ProjectTestSettings,
   SupervisionMode,
   WorkflowTestSummary,

@@ -88,6 +88,60 @@ export async function runActivateTestTests(expectEqual: ExpectEqual): Promise<vo
   }
   expectEqual("unknown activation names list configured tests", unknownError.includes("rejects expired tokens"), true);
 
+  let dynamicContent = 'it.skip("loads a profile", () => {});\n';
+  const dynamicTool = createActivateTestTool({
+    isWorkflowEnabled: () => true,
+    loadProjectTestSettings: async () => ({
+      preparedTests: [{ name: "stale static test", path: "tests/stale.test.ts", edits: [] }],
+      getPreparedTests: async ({ cwd }) => [{
+        name: `loads a profile in ${cwd}`,
+        path: "tests/profile.test.ts",
+        edits: [{ oldText: 'it.skip("loads a profile",', newText: 'it("loads a profile",' }],
+      }],
+    } as never),
+    readFile: async () => dynamicContent,
+    writeFile: async (_path, content) => {
+      dynamicContent = content;
+    },
+    withFileMutationQueue: async (_path, mutation) => mutation(),
+  });
+  const dynamicResult = await dynamicTool.execute(
+    "dynamic-activation-call",
+    { name: "loads a profile in /repo" },
+    undefined,
+    undefined,
+    { cwd: "/repo" },
+  );
+  expectEqual("getPreparedTests can dynamically provide the activation list", dynamicResult.details.mutated, true);
+  expectEqual("getPreparedTests receives the project cwd", dynamicContent, 'it("loads a profile", () => {});\n');
+
+  const emptyDynamicTool = createActivateTestTool({
+    isWorkflowEnabled: () => true,
+    loadProjectTestSettings: async () => ({
+      preparedTests: [{ name: "static fallback", path: "tests/static.test.ts", edits: [] }],
+      getPreparedTests: () => [],
+    } as never),
+  });
+  let emptyDynamicError = "";
+  try {
+    await emptyDynamicTool.execute("empty-dynamic-call", { name: "static fallback" }, undefined, undefined, { cwd: "/repo" });
+  } catch (error) {
+    emptyDynamicError = error instanceof Error ? error.message : String(error);
+  }
+  expectEqual("an empty dynamic list does not fall back to preparedTests", emptyDynamicError.includes("Available tests: none"), true);
+
+  const invalidDynamicTool = createActivateTestTool({
+    isWorkflowEnabled: () => true,
+    loadProjectTestSettings: async () => ({ getPreparedTests: () => undefined } as never),
+  });
+  let invalidDynamicError = "";
+  try {
+    await invalidDynamicTool.execute("invalid-dynamic-call", { name: "anything" }, undefined, undefined, { cwd: "/repo" });
+  } catch (error) {
+    invalidDynamicError = error instanceof Error ? error.message : String(error);
+  }
+  expectEqual("invalid dynamic list results are rejected clearly", invalidDynamicError.includes("must return an array"), true);
+
   const disabledTool = createActivateTestTool({ isWorkflowEnabled: () => false });
   let disabledError = "";
   try {
