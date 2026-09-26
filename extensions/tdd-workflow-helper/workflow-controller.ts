@@ -8,7 +8,12 @@ import {
   workflowStatusMessage,
 } from "./commands";
 import { guardedMutationRejectionMessage, mutationGuardReason, promptGuardedMutationNote, resolveMutationTargetPath } from "./mutation-guard";
-import { DEFAULT_PROJECT_TEST_SETTINGS_PATH, DEFAULT_WORKFLOW_DISABLED_TOOLS, MUTATION_TOOLS } from "./types";
+import {
+  DEFAULT_PROJECT_TEST_SETTINGS_PATH,
+  DEFAULT_WORKFLOW_DISABLED_TOOLS,
+  GUARDED_MUTATION_TOOLS,
+  WORKFLOW_CHECK_TOOLS,
+} from "./types";
 import type { ProjectTestSettings, SupervisionMode } from "./types";
 
 export type WorkflowControllerDependencies = {
@@ -33,6 +38,10 @@ export class WorkflowController {
     private readonly pi: ExtensionAPI,
     private readonly deps: WorkflowControllerDependencies,
   ) {}
+
+  isWorkflowEnabled(): boolean {
+    return this.workflowEnabled;
+  }
 
   async onSessionStart(_event: unknown, ctx: ExtensionContext): Promise<void> {
     const projectTestSettings = await this.deps.loadProjectTestSettings(ctx.cwd);
@@ -146,7 +155,7 @@ export class WorkflowController {
   }
 
   async handleToolCall(event: { toolName: string; input: unknown }, ctx: ExtensionContext): Promise<{ block: true; reason: string } | undefined> {
-    if (!MUTATION_TOOLS.has(event.toolName)) {
+    if (!GUARDED_MUTATION_TOOLS.has(event.toolName)) {
       return undefined;
     }
 
@@ -185,7 +194,12 @@ export class WorkflowController {
     event: { toolName: string; isError?: boolean; content: Array<{ type: string; text?: string }>; details?: Record<string, unknown> },
     ctx: ExtensionContext,
   ): Promise<{ content: Array<{ type: string; text?: string }>; details: Record<string, unknown> } | undefined> {
-    if (!this.workflowEnabled || !MUTATION_TOOLS.has(event.toolName) || event.isError) {
+    if (
+      !this.workflowEnabled ||
+      !WORKFLOW_CHECK_TOOLS.has(event.toolName) ||
+      event.isError ||
+      (event.toolName === "activate_test" && event.details?.mutated === false)
+    ) {
       return undefined;
     }
 

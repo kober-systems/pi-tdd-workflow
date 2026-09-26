@@ -49,6 +49,8 @@ The goal is to make automatic feedback useful and incremental: commands in `.pi/
      - `CheckCommand`
      - `WorkflowTestSummary`
      - `CheckEvaluation`
+     - `PreparedTestEdit`
+     - `PreparedTest`
      - `ProjectTestSettings`
    - Document that `checkCommands` are ordered and hidden until previous checks pass.
 
@@ -61,6 +63,7 @@ The goal is to make automatic feedback useful and incremental: commands in `.pi/
    - If the project chooses first-failing-test disclosure, parse the full test output, return details for only the first current failure, and include a compact list of hidden failure identities; keep the full failure count in `testSummary`.
    - Return `continueChecks: false` with a clear `stopReason` when a command passes technically but its parsed result is not good enough to proceed.
    - Add `guardedPaths` for project-specific files the agent should not modify freely, e.g. nested extension tests, golden files, migrations, or generated contracts.
+   - When users prepare disabled tests in advance, add `preparedTests` entries with unique names, one project-relative file path per test, and the smallest exact non-overlapping replacements needed to activate it. This authorizes `activate_test` without authorizing general test edits.
    - Add `runSelfTests()` for parser and repository-detection logic.
 
 6. Validate through automatic feedback.

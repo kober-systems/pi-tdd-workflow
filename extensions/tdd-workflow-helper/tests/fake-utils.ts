@@ -94,12 +94,15 @@ export function createFakeRegistrationPi() {
   const commands = new Map<string, { description: string; handler: unknown }>();
   const eventHandlers = new Map<string, unknown[]>();
   const messageRenderers = new Map<string, unknown>();
+  const tools = new Map<string, { name: string }>();
   return {
     commands,
     eventHandlers,
     messageRenderers,
+    tools,
     pi: {
       registerCommand: (name: string, command: { description: string; handler: unknown }) => commands.set(name, command),
+      registerTool: (tool: { name: string }) => tools.set(tool.name, tool),
       on: (eventName: string, handler: unknown) => {
         eventHandlers.set(eventName, [...(eventHandlers.get(eventName) ?? []), handler]);
       },

@@ -1,5 +1,8 @@
-/** Tool names that mutate repository files through pi's built-in tools. */
-export const MUTATION_TOOLS = new Set(["edit", "write"]);
+/** General-purpose mutation tools whose target paths require guard checks. */
+export const GUARDED_MUTATION_TOOLS = new Set(["edit", "write"]);
+
+/** Tools whose successful file mutations trigger the workflow checks. */
+export const WORKFLOW_CHECK_TOOLS = new Set(["edit", "write", "activate_test"]);
 
 /** Tools disabled while the workflow is active. */
 export const DEFAULT_WORKFLOW_DISABLED_TOOLS = ["bash"];
@@ -65,12 +68,29 @@ export type CheckEvaluation = {
   stopReason?: string;
 };
 
+/** One exact replacement authorized for a user-prepared test activation. */
+export type PreparedTestEdit = {
+  oldText: string;
+  newText: string;
+};
+
+/** A disabled test that the activate_test tool may activate by name. */
+export type PreparedTest = {
+  name: string;
+  /** Project-relative path to the test file. */
+  path: string;
+  /** Exact, non-overlapping replacements applied atomically to this file. */
+  edits: PreparedTestEdit[];
+};
+
 /** Project-specific test and validation behavior loaded from `.pi/project-test-settings.ts`. */
 export type ProjectTestSettings = {
   /** Ordered checks; later commands are hidden until earlier commands pass. */
   checkCommands: CheckCommand[];
   /** Additional project-relative glob patterns that require user confirmation before edits. */
   guardedPaths?: string[];
+  /** User-prepared disabled tests that activate_test may enable without a confirmation prompt. */
+  preparedTests?: PreparedTest[];
   isProjectRepository(cwd: string): boolean;
   evaluateCheck(args: {
     check: CheckCommand;

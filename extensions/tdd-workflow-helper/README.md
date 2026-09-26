@@ -10,13 +10,22 @@ detection rules.
 
 The helper can:
 
-- run project-defined checks in order after successful `edit`/`write` tool calls, stopping at the first failing check,
+- run project-defined checks in order after successful `edit`, `write`, or `activate_test` mutations, stopping at the first failing check,
 - reduce its own workflow-check transcript noise before provider requests so old test runs drop out after the latest success checkpoint,
 - block or confirm guarded edits outside the project or inside top-level `test/` / `tests/` folders,
 - reject restricted `edit`/`write` calls when pi is running without an interactive supervisor,
+- activate an explicitly configured user-prepared test without granting general test-edit permission,
 - create a new `jj` change after successful test feedback.
 - auto-enable itself for matching projects,
 - temporarily disable selected tools while the workflow is active,
+
+## Tool
+
+`activate_test` accepts the configured name of a prepared test. It is available only while the workflow is enabled, applies only the exact replacement plan authorized in project settings, and then runs the normal workflow checks.
+
+```json
+{ "name": "rejects expired tokens" }
+```
 
 ## Commands
 
@@ -35,6 +44,7 @@ Install or copy the whole directory, not only `index.ts`:
 ```text
 tdd-workflow-helper/
   index.ts
+  activate-test.ts
   read-tool.ts
   checks.ts
   commands.ts
@@ -85,6 +95,19 @@ the commands and output parsing.
 import type { ProjectTestSettings } from "./workflow-helper-api";
 
 const projectTestSettings: ProjectTestSettings = {
+  preparedTests: [
+    {
+      name: "rejects expired tokens",
+      path: "tests/auth.test.ts",
+      edits: [
+        {
+          oldText: 'test.skip("rejects expired tokens",',
+          newText: 'test("rejects expired tokens",',
+        },
+      ],
+    },
+  ],
+
   checkCommands: [
     {
       label: "npm test",
@@ -128,6 +151,7 @@ The extension intentionally does not statically import this project-local file, 
 
 - `checkCommands`: ordered commands to run. Later commands are hidden until earlier commands pass.
 - `guardedPaths?`: additional project-relative glob patterns that require confirmation in supervised mode and are rejected in unsupervised mode.
+- `preparedTests?`: named, project-relative activation plans. Each plan targets one file and contains exact, non-overlapping replacements. The complete plan is validated before the file is written.
 - `isProjectRepository(cwd)`: auto-enable predicate for the current project.
 - `evaluateCheck(...)`: converts command results into user-facing output and can explicitly stop later checks with `continueChecks: false`.
 - `runSelfTests?()`: optional project-specific self-tests run by `/tdd-workflow-helper-test`.

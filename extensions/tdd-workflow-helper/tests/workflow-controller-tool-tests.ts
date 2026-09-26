@@ -9,6 +9,7 @@ export async function runWorkflowControllerToolTests(expectEqual: ExpectEqual): 
   await testToolCallIgnoresNonGuardedCases(expectEqual);
   await testGuardedMutationConfirmationDenialBlocks(expectEqual);
   await testSuccessfulMutationAppendsWorkflowFeedback(expectEqual);
+  await testActivatedTestRunsWorkflowChecks(expectEqual);
   await testSuccessfulMutationEmitsCheckpointMessage(expectEqual);
   await testToolResultIgnoresCasesThatShouldNotRunChecks(expectEqual);
 }
@@ -69,6 +70,27 @@ async function testSuccessfulMutationAppendsWorkflowFeedback(expectEqual: Expect
   expectEqual("successful mutation appends workflow feedback to tool content", result?.content.at(-1)?.text, "llm feedback");
   expectEqual("successful mutation stores workflow feedback in details", result?.details.tddWorkflowChecks, "llm feedback");
   expectEqual("successful mutation notifies UI with full feedback", ctx.notifications.at(-1)?.message, "user feedback");
+}
+
+async function testActivatedTestRunsWorkflowChecks(expectEqual: ExpectEqual): Promise<void> {
+  const fakePi = createFakeExtensionPi({ activeTools: ["edit", "activate_test"] });
+  const ctx = createFakeContext("/repo");
+  let checkRuns = 0;
+  const controller = new WorkflowController(fakePi.pi as never, controllerDeps({ settings: documentedWorkflowSettings(), onRunChecks: () => (checkRuns += 1) }));
+
+  await controller.handleWorkflowCommand("on", ctx as never);
+  const result = await controller.handleToolResult(
+    { toolName: "activate_test", isError: false, content: [{ type: "text", text: "activated" }], details: { mutated: true } },
+    ctx as never,
+  );
+  expectEqual("activate_test mutations run workflow checks", checkRuns, 1);
+  expectEqual("activate_test results receive workflow feedback", result?.content.at(-1)?.text, "llm feedback");
+
+  await controller.handleToolResult(
+    { toolName: "activate_test", isError: false, content: [{ type: "text", text: "already active" }], details: { mutated: false } },
+    ctx as never,
+  );
+  expectEqual("already-active tests do not rerun workflow checks", checkRuns, 1);
 }
 
 async function testSuccessfulMutationEmitsCheckpointMessage(expectEqual: ExpectEqual): Promise<void> {

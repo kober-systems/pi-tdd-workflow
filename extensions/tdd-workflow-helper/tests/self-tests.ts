@@ -12,6 +12,7 @@ import { guardedMutationRejectionMessage, mutationGuardReason, resolveMutationTa
 import { formatCommandOutput, formatFullCommandOutput } from "../output";
 import { loadProjectTestSettings } from "../project-settings";
 import { createFakeContext, createFakePi, documentedWorkflowSettings, execResult, lastStatusValue } from "./fake-utils";
+import { runActivateTestTests } from "./activate-test-tests";
 import { runIndexRegistrationTests } from "./index-registration-tests";
 import { runTranscriptReducerTests } from "./transcript-reducer-tests";
 import { runWorkflowControllerTests } from "./workflow-controller-tests";
@@ -329,6 +330,7 @@ export async function runSelfTests(cwd: string): Promise<string> {
   expectEqual("jj change creation preserves existing descriptions", preservedDescription?.includes("Existing description preserved: Keep my description"), true);
   expectEqual("jj change creation skips describe when a description already exists", existingDescriptionPi.calls.some((call) => call.args[0] === "describe"), false);
 
+  await runActivateTestTests(expectEqual);
   await runWorkflowControllerTests(expectEqual);
   await runIndexRegistrationTests(expectEqual);
   runTranscriptReducerTests(expectEqual);

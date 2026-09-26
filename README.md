@@ -48,9 +48,16 @@ The repository-local development paths link back into this package:
 .pi/skills/tdd-workflow -> ../packages/tdd-workflow-helper/skills/tdd-workflow
 ```
 
-## Commands
+## Tool
 
 ```text
+activate_test { "name": "<configured prepared test>" }
+```
+
+Prepared tests and their exact activation replacements are declared in `.pi/project-test-settings.ts`.
+
+## Commands
+
 /tdd-workflow [on|off|status]
 /tdd-workflow-supervision [auto|supervised|unsupervised|status]
 /tdd-workflow-tools [status|disable <tool>|enable <tool>]

@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createActivateTestTool } from "./activate-test";
 import { runWorkflowChecks } from "./checks";
 import { createReadToolOverride } from "./read-tool";
 import { loadProjectTestSettings } from "./project-settings";
@@ -9,6 +10,8 @@ import { renderWorkflowChecksMessage } from "./workflow-renderer";
 export type {
   CheckCommand,
   CheckEvaluation,
+  PreparedTest,
+  PreparedTestEdit,
   ProjectTestSettings,
   SupervisionMode,
   WorkflowTestSummary,
@@ -30,6 +33,9 @@ export default function (pi: ExtensionAPI) {
 
   if (typeof pi.registerTool === "function") {
     pi.registerTool(createReadToolOverride());
+    pi.registerTool(createActivateTestTool({
+      isWorkflowEnabled: () => controller.isWorkflowEnabled(),
+    }));
   }
 
   pi.on("before_provider_request", (event) => reduceProviderRequestPayload(event.payload));
