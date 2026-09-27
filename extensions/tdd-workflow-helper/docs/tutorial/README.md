@@ -313,9 +313,11 @@ preparedTests: [
 ],
 ```
 
-The exact `oldText` must appear **once** in that file. Ask pi to
-activate the prepared test by name, or have it call `activate_test`
-with `{ "name": "greets a second name" }`. The tool applies only the
+The exact `oldText` must appear **once** in that file. Ask pi what is
+available: it can call `list_prepared_tests` with `{}` to see the names
+and paths from project settings without changing files or running checks.
+It can then call `activate_test` with
+`{ "name": "greets a second name" }`. Activation applies only the
 configured replacement, bypasses the ordinary test-file confirmation for
 that replacement, and then runs the normal checks. It does not give the
 agent general permission to edit tests. If the test is already active,
@@ -394,11 +396,12 @@ getPreparedTests: ({ cwd, signal }) => discoverIgnoredTests(cwd, signal),
 
 For the §7 example, discovery returns
 `tests/greeting.rs::greets_a_second_name` with an edit equivalent to
-removing only `#[ignore]` and its newline. Ask pi to call `activate_test`
+removing only `#[ignore]` and its newline. `list_prepared_tests {}`
+shows that name before activation; pi can then call `activate_test`
 with `{ "name": "tests/greeting.rs::greets_a_second_name" }`. After
 activation, that test no longer matches the pattern, so it disappears
-from the available prepared tests. The callback runs when `activate_test`
-is called; it returns the **complete** list and takes precedence over any
+from the next listing. Both tools invoke the discovery callback when
+called; it returns the **complete** list and takes precedence over any
 static `preparedTests` array, even if it returns an empty list.
 
 This example scans only top-level `tests/*.rs` files and only the exact
@@ -483,6 +486,38 @@ array. Each `oldText` must match exactly once, including its newline;
 use the file's actual line endings. The agent cannot use `activate_test`
 to change any other assertion or enable an unregistered test.
 
+### Give pi the backlog as a prompt
+
+Once the tests and settings are prepared, you can give pi a single prompt
+instead of looking up each configured name yourself:
+
+```text
+List the prepared tests, then work through the missing-name and help-usage
+behaviors one at a time. For each one, activate the prepared test, wait for
+the automatic checks to show red, make the smallest production change to
+pass, and refactor only while green. Do not edit tests or activate the next
+test until all checks for the current one pass. Use the automatic feedback;
+do not run the checks manually.
+```
+
+The agent calls `list_prepared_tests {}` first. It receives the current
+names and paths (not test bodies or replacement plans), chooses the
+missing-name test, and calls `activate_test` with that exact name. After
+making it green, it can list again to find the next available test and
+activate the help test. With the static `preparedTests` array, already
+activated names remain listed; pi must use the cycle's progress and the
+"already active" result to avoid treating them as new work. With §8's
+dynamic ignored-test discovery, activated tests disappear from the next
+listing. Neither tool selects the order or automatically implements the
+behavior: the prompt tells the agent what to tackle and when to stop.
+This keeps the next failure in focus rather than presenting the whole
+backlog at once. The short check output limits noise on each edit. If you
+also configure the parsed summary and `jj` checkpoint from §11, a
+successful cycle lets the helper remove older workflow-check messages
+from later model requests before the agent starts the next test. Without
+that optional setup, the agent still works one test at a time, but old
+feedback is not automatically removed from its context.
+
 ### First cycle: missing name
 
 Ask pi: “Activate `missing name shows usage`, then make it pass with the
@@ -526,11 +561,12 @@ which test to activate next or automatically perform the refactor.
 ### Keep each cycle focused
 
 Preparing multiple tests does not require loading all their failures
-into the agent's task at once. Only the activated test adds a new failing
-requirement. The ordered checks stop at the first failure, and
-`evaluateCheck` supplies concise agent-facing feedback while the user
-can still see full command output. Ask pi to work on just that failure
-and leave the remaining backlog ignored until you are ready.
+into the agent's task at once. `list_prepared_tests` exposes just names
+and paths; only the activated test adds a new failing requirement.
+The ordered checks stop at the first failure, and `evaluateCheck`
+supplies concise agent-facing feedback while the user can still see full
+command output. Ask pi to work on just that failure and leave the
+remaining backlog ignored until the current cycle is green.
 
 The extension can also reduce **old workflow-check messages** sent in
 later provider requests after a successful `jj` checkpoint, keeping a
