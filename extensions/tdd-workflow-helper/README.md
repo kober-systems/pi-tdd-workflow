@@ -16,17 +16,20 @@ The helper can:
 - reduce its own workflow-check transcript noise before provider requests so old test runs drop out after the latest success checkpoint,
 - block or confirm guarded edits outside the project or inside top-level `test/` / `tests/` folders,
 - reject restricted `edit`/`write` calls when pi is running without an interactive supervisor,
-- activate an explicitly configured user-prepared test without granting general test-edit permission,
+- list and activate explicitly configured user-prepared tests without granting general test-edit permission,
 - create a new `jj` change after successful test feedback.
 - auto-enable itself for matching projects,
 - temporarily disable selected tools while the workflow is active,
 
 ## Tool
 
-`activate_test` accepts the configured name of a prepared test. It is available only while the workflow is enabled, applies only the exact replacement plan authorized in project settings, and then runs the normal workflow checks.
+`list_prepared_tests` takes no arguments and shows the names and paths of all available prepared tests, using the same static or dynamic discovery as `activate_test`. It does not modify files or run checks.
 
-```json
-{ "name": "rejects expired tokens" }
+`activate_test` accepts the configured name of a prepared test. Both tools are available only while the workflow is enabled. Activation applies only the exact replacement plan authorized in project settings, and then runs the normal workflow checks.
+
+```text
+list_prepared_tests {}
+activate_test { "name": "rejects expired tokens" }
 ```
 
 ## Commands

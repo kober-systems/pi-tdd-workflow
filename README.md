@@ -50,8 +50,11 @@ For development in this repository, `.pi/settings.json` loads the extension and 
 ## Tool
 
 ```text
+list_prepared_tests {}
 activate_test { "name": "<configured prepared test>" }
 ```
+
+`list_prepared_tests` shows the names and paths available for activation. Both tools are available only while the TDD workflow is enabled.
 
 Prepared tests and their exact activation replacements are declared with `preparedTests`, or returned dynamically by `getPreparedTests`, in `.pi/project-test-settings.ts`.
 

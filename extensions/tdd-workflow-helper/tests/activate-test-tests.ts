@@ -1,4 +1,4 @@
-import { applyPreparedTestEdits, createActivateTestTool } from "../activate-test";
+import { applyPreparedTestEdits, createActivateTestTool, createListPreparedTestsTool } from "../activate-test";
 
 type ExpectEqual = <T>(name: string, actual: T, expected: T) => void;
 
@@ -141,6 +141,47 @@ export async function runActivateTestTests(expectEqual: ExpectEqual): Promise<vo
     invalidDynamicError = error instanceof Error ? error.message : String(error);
   }
   expectEqual("invalid dynamic list results are rejected clearly", invalidDynamicError.includes("must return an array"), true);
+
+  const listTool = createListPreparedTestsTool({
+    isWorkflowEnabled: () => true,
+    loadProjectTestSettings: async () => ({
+      preparedTests: [{ name: "stale static test", path: "tests/stale.test.ts", edits: [] }],
+      getPreparedTests: async ({ cwd }) => [{
+        name: `loads a profile in ${cwd}`,
+        path: "tests/profile.test.ts",
+        edits: [{ oldText: "disabled", newText: "enabled" }],
+      }],
+    } as never),
+  });
+  const listed = await listTool.execute("list-call", {}, undefined, undefined, { cwd: "/repo" });
+  expectEqual("list_prepared_tests uses dynamic discovery instead of static fallback", listed.content[0].text, "Prepared tests:\n- loads a profile in /repo (tests/profile.test.ts)");
+  expectEqual("list_prepared_tests returns names for activation", listed.details.tests[0].name, "loads a profile in /repo");
+  expectEqual("list_prepared_tests does not expose activation edits", listed.content[0].text.includes("disabled"), false);
+
+  const staticListTool = createListPreparedTestsTool({
+    isWorkflowEnabled: () => true,
+    loadProjectTestSettings: async () => ({
+      preparedTests: [{ name: "rejects expired tokens", path: "tests/auth.test.ts", edits: [] }],
+    } as never),
+  });
+  const staticList = await staticListTool.execute("list-call", {}, undefined, undefined, { cwd: "/repo" });
+  expectEqual("list_prepared_tests supports static settings", staticList.content[0].text, "Prepared tests:\n- rejects expired tokens (tests/auth.test.ts)");
+
+  const emptyListTool = createListPreparedTestsTool({
+    isWorkflowEnabled: () => true,
+    loadProjectTestSettings: async () => ({ preparedTests: [], getPreparedTests: () => [] } as never),
+  });
+  const emptyList = await emptyListTool.execute("list-call", {}, undefined, undefined, { cwd: "/repo" });
+  expectEqual("list_prepared_tests handles empty discovery", emptyList.content[0].text, "No prepared tests available.");
+
+  const disabledListTool = createListPreparedTestsTool({ isWorkflowEnabled: () => false });
+  let disabledListError = "";
+  try {
+    await disabledListTool.execute("list-call", {}, undefined, undefined, { cwd: "/repo" });
+  } catch (error) {
+    disabledListError = error instanceof Error ? error.message : String(error);
+  }
+  expectEqual("list_prepared_tests rejects calls while workflow is disabled", disabledListError.includes("workflow is enabled"), true);
 
   const disabledTool = createActivateTestTool({ isWorkflowEnabled: () => false });
   let disabledError = "";

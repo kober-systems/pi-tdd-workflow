@@ -94,6 +94,45 @@ async function resolvePreparedTests(
   return preparedTests;
 }
 
+/** Lists the tests available to activate without exposing their replacement plans. */
+export function createListPreparedTestsTool(
+  dependencies: Partial<ActivationDependencies> = {},
+) {
+  const deps = { ...defaultActivationDependencies, ...dependencies };
+  return {
+    name: "list_prepared_tests",
+    label: "List Prepared Tests",
+    description: "List user-prepared tests available for activation by name and path.",
+    promptSnippet: "List the user-prepared tests that activate_test can enable.",
+    promptGuidelines: ["Use list_prepared_tests to discover available prepared-test names before calling activate_test."],
+    parameters: Type.Object({}),
+    async execute(
+      _toolCallId: string,
+      _params: Record<string, never>,
+      signal: AbortSignal | undefined,
+      _onUpdate: unknown,
+      ctx: { cwd: string },
+    ) {
+      signal?.throwIfAborted();
+      if (!deps.isWorkflowEnabled()) {
+        throw new Error("list_prepared_tests is available only while the TDD workflow is enabled.");
+      }
+      const settings = await deps.loadProjectTestSettings(ctx.cwd);
+      const preparedTests = await resolvePreparedTests(settings, ctx.cwd, signal);
+      const tests = preparedTests.map(({ name, path }) => ({ name, path }));
+      return {
+        content: [{
+          type: "text" as const,
+          text: tests.length === 0
+            ? "No prepared tests available."
+            : `Prepared tests:\n${tests.map(({ name, path }) => `- ${name} (${path})`).join("\n")}`,
+        }],
+        details: { tests },
+      };
+    },
+  };
+}
+
 /** Creates the narrowly scoped tool used to activate a user-prepared test. */
 export function createActivateTestTool(
   dependencies: Partial<ActivationDependencies> = {},

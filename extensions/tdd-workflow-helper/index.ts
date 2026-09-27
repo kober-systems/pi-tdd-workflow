@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createActivateTestTool } from "./activate-test";
+import { createActivateTestTool, createListPreparedTestsTool } from "./activate-test";
 import { runWorkflowChecks } from "./checks";
 import { createReadToolOverride } from "./read-tool";
 import { loadProjectTestSettings } from "./project-settings";
@@ -35,6 +35,9 @@ export default function (pi: ExtensionAPI) {
   if (typeof pi.registerTool === "function") {
     pi.registerTool(createReadToolOverride());
     pi.registerTool(createActivateTestTool({
+      isWorkflowEnabled: () => controller.isWorkflowEnabled(),
+    }));
+    pi.registerTool(createListPreparedTestsTool({
       isWorkflowEnabled: () => controller.isWorkflowEnabled(),
     }));
   }
