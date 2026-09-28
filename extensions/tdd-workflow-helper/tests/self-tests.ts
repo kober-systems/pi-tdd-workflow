@@ -115,7 +115,7 @@ export async function runSelfTests(cwd: string): Promise<string> {
   expectEqual("full command output preserves stdout", formatFullCommandOutput("hello\n", ""), "hello");
   expectEqual("full command output preserves stderr", formatFullCommandOutput("", "warn\n"), "warn");
   expectEqual("full command output keeps stdout before stderr", formatFullCommandOutput("out\n", "err\n"), "out\nerr");
-  const longOutput = `${"a".repeat(4100)}tail`;
+  const longOutput = `${"a".repeat(20000)}tail`;
   expectEqual("LLM command output truncates old content", formatCommandOutput(longOutput, "").startsWith("... truncated"), true);
   expectEqual("LLM command output keeps the newest output tail", formatCommandOutput(longOutput, "").endsWith("tail"), true);
 
@@ -261,7 +261,7 @@ export async function runSelfTests(cwd: string): Promise<string> {
   expectEqual("workflow checks summarize the latest parsed test result", passingFeedback.summaryFeedback, "Tests: 1 passed, 0 failed, 0 skipped");
 
   const manuallyFilteredOutput = "PASS unit\nonly the relevant failure details";
-  const longCheckOutput = `${"noise\n".repeat(900)}${manuallyFilteredOutput}`;
+  const longCheckOutput = `${"noise\n".repeat(3500)}${manuallyFilteredOutput}`;
   const manualFilterCtx = createFakeContext("/repo", { editorResult: manuallyFilteredOutput });
   const manualFilterPi = createFakePi([
     execResult({ stdout: longCheckOutput }),
@@ -270,6 +270,11 @@ export async function runSelfTests(cwd: string): Promise<string> {
   ]);
   const manualFilterFeedback = await runWorkflowChecksWithSettings(manualFilterPi.pi, manualFilterCtx as never, documentedWorkflowSettings());
   expectEqual("truncated workflow output is opened in the editor", manualFilterCtx.editorPrompts.length, 1);
+  expectEqual(
+    "editor title reports total characters and limit",
+    manualFilterCtx.editorTitles[0],
+    `Filter workflow check output ${longCheckOutput.length.toLocaleString("en-US")} chars (limit 20,000)`,
+  );
   expectEqual("manually filtered workflow output is sent to the LLM", manualFilterFeedback.llmFeedback.includes(manuallyFilteredOutput), true);
   expectEqual("manual filtering does not alter user-visible full output", manualFilterFeedback.userFeedback.includes(longCheckOutput.slice(0, 20)), true);
 

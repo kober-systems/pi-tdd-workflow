@@ -57,6 +57,7 @@ export function createFakeContext(
   const confirmations: Array<{ title: string; message: string }> = [];
   const customPrompts: Array<{ overlay?: boolean; overlayOptions?: unknown }> = [];
   const editorPrompts: string[] = [];
+  const editorTitles: string[] = [];
   return {
     cwd,
     hasUI: options.hasUI ?? true,
@@ -66,6 +67,7 @@ export function createFakeContext(
     confirmations,
     customPrompts,
     editorPrompts,
+    editorTitles,
     ui: {
       setStatus: (key: string, value: string): void => {
         statuses.push({ key, value });
@@ -82,7 +84,8 @@ export function createFakeContext(
         void factory;
         return options.customResult as T;
       },
-      editor: async (_title: string, text: string) => {
+      editor: async (title: string, text: string) => {
+        editorTitles.push(title);
         editorPrompts.push(text);
         return options.editorResult;
       },

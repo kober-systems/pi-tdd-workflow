@@ -1,5 +1,5 @@
 /** Maximum number of output characters included per command in the LLM-visible feedback. */
-export const MAX_OUTPUT_CHARS = 4000;
+export const MAX_OUTPUT_CHARS = 20000;
 
 /** Returns whether the normal LLM output limit would truncate this output. */
 export function isCommandOutputTruncated(output: string): boolean {

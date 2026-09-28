@@ -50,10 +50,10 @@ export function parseSupervisionModeCommand(args: string): { action: Supervision
   if (["auto", "automatic", "default"].includes(normalized)) {
     return { action: "auto" };
   }
-  if (["supervised", "supervise", "interactive"].includes(normalized)) {
+  if (["supervised", "supervise", "interactive", "on"].includes(normalized)) {
     return { action: "supervised" };
   }
-  if (["unsupervised", "unsuperwised", "unsupervise", "unattended", "away"].includes(normalized)) {
+  if (["unsupervised", "unsuperwised", "unsupervise", "unattended", "away", "off"].includes(normalized)) {
     return { action: "unsupervised" };
   }
 
