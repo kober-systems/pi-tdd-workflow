@@ -50,7 +50,7 @@ Checkpoint: tests passed and a new jj version was created.
 ```
 
 For example, after the CLI test passes, that checkpoint marks a clean place
-to start the next test. The [tutorial's minimal settings](../tutorial/README.md#2-configure-the-project)
+to start the next test. The [tutorial's minimal settings](../tutorial/02-configure-the-project.md)
 do **not** return a `testSummary`, so they do not create this checkpoint.
 Passing checks alone, without a successful `jj new`, do not trigger the
 transcript cleanup described below.
