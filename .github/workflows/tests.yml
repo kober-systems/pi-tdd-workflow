@@ -1,0 +1,37 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  self-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pi
+        run: npm install --global @earendil-works/pi-coding-agent@1.6.1
+      - name: Run self-tests
+        shell: bash
+        run: |
+          set -o pipefail
+          pi \
+            --no-extensions \
+            --no-skills \
+            --no-prompt-templates \
+            --no-themes \
+            --no-context-files \
+            --no-tools \
+            --extension ./extensions/tdd-workflow-helper/index.ts \
+            --print \
+            --approve \
+            --offline \
+            "/tdd-workflow-helper-test" 2>&1 | tee test-output.txt
+
+          if grep -q '^Extension error\b' test-output.txt; then
+            exit 1
+          fi
+          grep -qE 'passed \([0-9]+ assertions?\)' test-output.txt
